@@ -15,7 +15,7 @@ import org.slf4j.Logger;
 import java.util.*;
 import java.util.stream.Collectors;
 
-public class CancelledStructuresData extends SavedData {
+public class CancelledStructuresData extends RevisionData {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -34,7 +34,7 @@ public class CancelledStructuresData extends SavedData {
         }
 
         int maxEntries = org.hp.structurenooverlap.Config.maxCancelledRecords;
-        if (positions.size() > maxEntries) {
+        while (positions.size() > Math.max(1, maxEntries)) {
             Iterator<ChunkPos> iter = positions.iterator();
             if (iter.hasNext()) {
                 iter.next();
@@ -47,17 +47,21 @@ public class CancelledStructuresData extends SavedData {
         LOGGER.debug("Recorded cancelled structure {} at {}", structureId, pos);
     }
 
-    public boolean isCancelled(ResourceLocation structureId, ChunkPos pos) {
+    public synchronized boolean hasRecords() {
+        return !cancelledPositions.isEmpty();
+    }
+
+    public synchronized boolean isCancelled(ResourceLocation structureId, ChunkPos pos) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null && positions.contains(pos);
     }
 
-    public int getCancelledCount(ResourceLocation structureId) {
+    public synchronized int getCancelledCount(ResourceLocation structureId) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null ? positions.size() : 0;
     }
 
-    public void cleanup(ServerLevel level) {
+    public synchronized void cleanup(ServerLevel level) {
         Vec3 spawnPos = Vec3.atCenterOf(level.getSharedSpawnPos());
         double maxDistance = 10000.0;
 
@@ -73,7 +77,7 @@ public class CancelledStructuresData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
-        for (Map.Entry<ResourceLocation, Set<ChunkPos>> entry : cancelledPositions.entrySet()) {
+        for (Map.Entry<ResourceLocation, Set<ChunkPos>> entry : snapshot().entrySet()) {
             CompoundTag structureTag = new CompoundTag();
             structureTag.putString("structure", entry.getKey().toString());
 
@@ -114,5 +118,11 @@ public class CancelledStructuresData extends SavedData {
             new SavedData.Factory<>(CancelledStructuresData::new, CancelledStructuresData::load),
             "cancelled_structures"
         );
+    }
+    private synchronized Map<ResourceLocation, Set<ChunkPos>> snapshot() {
+        snapshotTaken();
+        Map<ResourceLocation, Set<ChunkPos>> copy = new HashMap<>();
+        cancelledPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }

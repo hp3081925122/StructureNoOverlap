@@ -67,7 +67,7 @@ dependencies {
     def compassDependencies = [
         original: 'curse.maven:explorers-compass-491794:7892943',
         edited : 'curse.maven:explorers-compass-edited-1203888:8234657',
-        enhance: 'curse.maven:explorers-compass-enhance-1649198:8761369'
+        enhance: 'curse.maven:explorers-compass-enhance-1649198:9309130'
     ]
     if (!compassDependencies.containsKey(compassVariant)) {
         throw new GradleException("Unknown explorersCompassRuntimeVariant: ${compassVariant}")

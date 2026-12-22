@@ -25,12 +25,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public class LocatedStructuresData extends SavedData {
+public class LocatedStructuresData extends RevisionData {
 
     private final Map<ResourceLocation, Set<Long>> locatedPositions = new HashMap<>();
 
     // 记录 locate 返回的实际结构位置，位置以结构的 locate 坐标保存而不是简单的区块坐标。
-    public void recordLocated(ResourceLocation structureId, BlockPos locatePos) {
+    public synchronized void recordLocated(ResourceLocation structureId, BlockPos locatePos) {
         Set<Long> positions = locatedPositions.computeIfAbsent(structureId, key -> new LinkedHashSet<>());
         if (positions.add(locatePos.asLong())) {
             setDirty();
@@ -38,7 +38,12 @@ public class LocatedStructuresData extends SavedData {
     }
 
     // 根据结构的实际生成区块和所有结构放置规则，判断它是否就是 locate 返回的目标。
-    public boolean isLocatedTarget(ResourceLocation structureId, StructureStart start, ServerLevel level) {
+    public synchronized boolean hasTargets(ResourceLocation id) {
+        var positions = locatedPositions.get(id);
+        return positions != null && !positions.isEmpty();
+    }
+
+    public synchronized boolean isLocatedTarget(ResourceLocation structureId, StructureStart start, ServerLevel level) {
         Set<Long> positions = locatedPositions.get(structureId);
         if (positions == null || positions.isEmpty()) {
             return false;
@@ -64,7 +69,7 @@ public class LocatedStructuresData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
-        for (Map.Entry<ResourceLocation, Set<Long>> entry : locatedPositions.entrySet()) {
+        for (Map.Entry<ResourceLocation, Set<Long>> entry : snapshot().entrySet()) {
             CompoundTag structureTag = new CompoundTag();
             structureTag.putString("structure", entry.getKey().toString());
             structureTag.putLongArray("positions", entry.getValue().stream().mapToLong(Long::longValue).toArray());
@@ -101,5 +106,11 @@ public class LocatedStructuresData extends SavedData {
             new SavedData.Factory<>(LocatedStructuresData::new, LocatedStructuresData::load),
             "located_structures"
         );
+    }
+    private synchronized Map<ResourceLocation, Set<Long>> snapshot() {
+        snapshotTaken();
+        Map<ResourceLocation, Set<Long>> copy = new HashMap<>();
+        locatedPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }
