@@ -25,6 +25,35 @@ public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("structurenooverlap.json");
 
+    public static volatile boolean preferLargerStructures = true;
+    private static volatile java.util.Map<String, Integer> structurePriorities = java.util.Map.of();
+
+    public static int priorityOf(String id) {
+        return structurePriorities.getOrDefault(id, 0);
+    }
+
+    private static boolean validPriority(Object input) {
+        if (!(input instanceof String value)) return false;
+        int split = value.lastIndexOf('=');
+        if (split < 1 || !value.substring(0, split).trim().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) return false;
+        try {
+            Integer.parseInt(value.substring(split + 1).trim());
+            return true;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static void loadPriorities(List<? extends String> values) {
+        var result = new java.util.LinkedHashMap<String, Integer>();
+        for (String value : values) {
+            if (!validPriority(value)) continue;
+            int split = value.lastIndexOf('=');
+            result.put(value.substring(0, split).trim(), Integer.parseInt(value.substring(split + 1).trim()));
+        }
+        structurePriorities = java.util.Collections.unmodifiableMap(result);
+    }
+
     public static boolean preventStructureOverlap = true;
     public static int maxCancelledRecords = 1000;
     public static List<String> structureWhitelist = List.of("minecraft:stronghold");
@@ -61,6 +90,17 @@ public final class Config {
 
             JsonObject config = root.getAsJsonObject();
             preventStructureOverlap = readBoolean(config, "preventStructureOverlap", true);
+            preferLargerStructures = readBoolean(config, "preferLargerStructures", true);
+            loadPriorities(readStringList(config, "structurePriorities"));
+            if (!config.has("preferLargerStructures") || !config.has("structurePriorities")) {
+                if (!config.has("preferLargerStructures")) config.addProperty("preferLargerStructures", true);
+                if (!config.has("structurePriorities")) config.add("structurePriorities", new JsonArray());
+                try {
+                    Files.writeString(CONFIG_PATH, GSON.toJson(config), StandardCharsets.UTF_8);
+                } catch (IOException error) {
+                    LOGGER.warn("Could not update structure priority defaults", error);
+                }
+            }
             maxCancelledRecords = readInteger(config, "maxCancelledRecords", 1000, 100, 10000);
             structureWhitelist = readStructureWhitelist(config);
             namespaceWhitelist = readNamespaceWhitelist(config);
@@ -76,6 +116,10 @@ public final class Config {
             Files.createDirectories(CONFIG_PATH.getParent());
             JsonObject config = new JsonObject();
             config.addProperty("preventStructureOverlap", preventStructureOverlap);
+            config.addProperty("preferLargerStructures", preferLargerStructures);
+            JsonArray priorities = new JsonArray();
+            structurePriorities.forEach((id, rank) -> priorities.add(id + "=" + rank));
+            config.add("structurePriorities", priorities);
             config.addProperty("maxCancelledRecords", maxCancelledRecords);
             config.add("structureWhitelist", toJsonArray(structureWhitelist));
             config.add("namespaceWhitelist", toJsonArray(namespaceWhitelist));

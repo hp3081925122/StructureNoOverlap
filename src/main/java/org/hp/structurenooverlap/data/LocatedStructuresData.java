@@ -8,9 +8,7 @@ import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.PersistentState;
 import net.minecraft.world.gen.chunk.placement.StructurePlacement;
-import net.minecraft.world.gen.structure.Structure;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -20,12 +18,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public class LocatedStructuresData extends PersistentState {
+public class LocatedStructuresData extends RevisionData {
 
     private final Map<Identifier, Set<Long>> locatedPositions = new HashMap<>();
 
     // 记录 locate 返回的实际结构位置，位置以结构的 locate 坐标保存而不是简单的区块坐标。
-    public void recordLocated(Identifier structureId, BlockPos locatePos) {
+    public synchronized void recordLocated(Identifier structureId, BlockPos locatePos) {
         Set<Long> positions = locatedPositions.computeIfAbsent(structureId, key -> new LinkedHashSet<>());
         if (positions.add(locatePos.asLong())) {
             markDirty();
@@ -33,7 +31,12 @@ public class LocatedStructuresData extends PersistentState {
     }
 
     // 根据结构的实际生成区块和所有结构放置规则，判断它是否就是 locate 返回的目标。
-    public boolean isLocatedTarget(Identifier structureId, StructureStart start, List<StructurePlacement> placements) {
+    public synchronized boolean hasTargets(Identifier id) {
+        var positions = locatedPositions.get(id);
+        return positions != null && !positions.isEmpty();
+    }
+
+    public synchronized boolean isLocatedTarget(Identifier structureId, StructureStart start, List<StructurePlacement> placements) {
         Set<Long> positions = locatedPositions.get(structureId);
         if (positions == null || positions.isEmpty()) {
             return false;
@@ -52,7 +55,7 @@ public class LocatedStructuresData extends PersistentState {
     @Override
     public NbtCompound writeNbt(NbtCompound tag) {
         NbtList list = new NbtList();
-        for (Map.Entry<Identifier, Set<Long>> entry : locatedPositions.entrySet()) {
+        for (Map.Entry<Identifier, Set<Long>> entry : snapshot().entrySet()) {
             NbtCompound structureTag = new NbtCompound();
             structureTag.putString("structure", entry.getKey().toString());
             structureTag.putLongArray("positions", entry.getValue().stream().mapToLong(Long::longValue).toArray());
@@ -90,5 +93,11 @@ public class LocatedStructuresData extends PersistentState {
             LocatedStructuresData::new,
             "located_structures"
         );
+    }
+    private synchronized Map<Identifier, Set<Long>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<Long>> copy = new HashMap<>();
+        locatedPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }

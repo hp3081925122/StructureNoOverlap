@@ -5,16 +5,14 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.PersistentState;
 import org.slf4j.Logger;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
-public class CancelledStructuresData extends PersistentState {
+public class CancelledStructuresData extends RevisionData {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -33,7 +31,7 @@ public class CancelledStructuresData extends PersistentState {
         }
 
         int maxEntries = org.hp.structurenooverlap.Config.maxCancelledRecords;
-        if (positions.size() > maxEntries) {
+        while (positions.size() > Math.max(1, maxEntries)) {
             Iterator<ChunkPos> iter = positions.iterator();
             if (iter.hasNext()) {
                 iter.next();
@@ -46,12 +44,16 @@ public class CancelledStructuresData extends PersistentState {
         LOGGER.debug("Recorded cancelled structure {} at {}", structureId, pos);
     }
 
-    public boolean isCancelled(Identifier structureId, ChunkPos pos) {
+    public synchronized boolean hasRecords() {
+        return !cancelledPositions.isEmpty();
+    }
+
+    public synchronized boolean isCancelled(Identifier structureId, ChunkPos pos) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null && positions.contains(pos);
     }
 
-    public int getCancelledCount(Identifier structureId) {
+    public synchronized int getCancelledCount(Identifier structureId) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null ? positions.size() : 0;
     }
@@ -59,7 +61,7 @@ public class CancelledStructuresData extends PersistentState {
     @Override
     public NbtCompound writeNbt(NbtCompound tag) {
         NbtList list = new NbtList();
-        for (Map.Entry<Identifier, Set<ChunkPos>> entry : cancelledPositions.entrySet()) {
+        for (Map.Entry<Identifier, Set<ChunkPos>> entry : snapshot().entrySet()) {
             NbtCompound structureTag = new NbtCompound();
             structureTag.putString("structure", entry.getKey().toString());
 
@@ -101,5 +103,11 @@ public class CancelledStructuresData extends PersistentState {
             CancelledStructuresData::new,
             "cancelled_structures"
         );
+    }
+    private synchronized Map<Identifier, Set<ChunkPos>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<ChunkPos>> copy = new HashMap<>();
+        cancelledPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }
