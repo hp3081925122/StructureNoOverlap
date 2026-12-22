@@ -5,6 +5,8 @@
   "plugin": "org.hp.structurenooverlap.mixin.StructureNoOverlapMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ServerLevelMixin",
+    "StructurePresenceMixin",
     "ChunkGeneratorMixin",
     "StructureStartMixin",
     "LocateCommandMixin",

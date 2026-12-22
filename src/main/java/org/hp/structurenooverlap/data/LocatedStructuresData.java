@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public final class LocatedStructuresData extends PersistentState {
+public final class LocatedStructuresData extends RevisionData {
     private static final String STATE_ID = "located_structures";
 
     public static final PersistentState.Type<LocatedStructuresData> TYPE = new PersistentState.Type<>(
@@ -43,6 +43,11 @@ public final class LocatedStructuresData extends PersistentState {
         if (positions.add(locatePos.asLong())) {
             markDirty();
         }
+    }
+
+    public synchronized boolean hasTargets(Identifier id) {
+        var positions = locatedPositions.get(id);
+        return positions != null && !positions.isEmpty();
     }
 
     public synchronized boolean isLocatedTarget(Identifier structureId, StructureStart start, ServerWorld world) {
@@ -70,9 +75,9 @@ public final class LocatedStructuresData extends PersistentState {
     }
 
     @Override
-    public synchronized NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
+    public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
         NbtList list = new NbtList();
-        for (Map.Entry<Identifier, Set<Long>> entry : locatedPositions.entrySet()) {
+        for (Map.Entry<Identifier, Set<Long>> entry : snapshot().entrySet()) {
             NbtCompound structureNbt = new NbtCompound();
             structureNbt.putString("structure", entry.getKey().toString());
             structureNbt.putLongArray(
@@ -107,5 +112,11 @@ public final class LocatedStructuresData extends PersistentState {
 
     public static LocatedStructuresData get(ServerWorld world) {
         return world.getPersistentStateManager().getOrCreate(TYPE, STATE_ID);
+    }
+    private synchronized Map<Identifier, Set<Long>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<Long>> copy = new HashMap<>();
+        locatedPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }

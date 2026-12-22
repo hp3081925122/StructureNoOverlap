@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public final class CancelledStructuresData extends PersistentState {
+public final class CancelledStructuresData extends RevisionData {
     private static final Logger LOGGER = LoggerFactory.getLogger("structurenooverlap");
     private static final String STATE_ID = "cancelled_structures";
 
@@ -42,7 +42,7 @@ public final class CancelledStructuresData extends PersistentState {
         }
 
         int maxEntries = Config.maxCancelledRecords;
-        if (positions.size() > maxEntries) {
+        while (positions.size() > Math.max(1, maxEntries)) {
             Iterator<ChunkPos> iterator = positions.iterator();
             if (iterator.hasNext()) {
                 iterator.next();
@@ -52,6 +52,10 @@ public final class CancelledStructuresData extends PersistentState {
 
         markDirty();
         LOGGER.debug("Recorded cancelled structure {} at {}", structureId, pos);
+    }
+
+    public synchronized boolean hasRecords() {
+        return !cancelledPositions.isEmpty();
     }
 
     public synchronized boolean isCancelled(Identifier structureId, ChunkPos pos) {
@@ -80,9 +84,9 @@ public final class CancelledStructuresData extends PersistentState {
     }
 
     @Override
-    public synchronized NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
+    public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
         NbtList list = new NbtList();
-        for (Map.Entry<Identifier, Set<ChunkPos>> entry : cancelledPositions.entrySet()) {
+        for (Map.Entry<Identifier, Set<ChunkPos>> entry : snapshot().entrySet()) {
             NbtCompound structureNbt = new NbtCompound();
             structureNbt.putString("structure", entry.getKey().toString());
             structureNbt.putLongArray(
@@ -118,5 +122,11 @@ public final class CancelledStructuresData extends PersistentState {
 
     public static CancelledStructuresData get(ServerWorld world) {
         return world.getPersistentStateManager().getOrCreate(TYPE, STATE_ID);
+    }
+    private synchronized Map<Identifier, Set<ChunkPos>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<ChunkPos>> copy = new HashMap<>();
+        cancelledPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }
