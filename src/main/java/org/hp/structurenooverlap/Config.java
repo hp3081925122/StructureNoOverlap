@@ -27,6 +27,11 @@ public final class Config {
         # Enables structure overlap checks to prevent structures from overlapping during generation
         preventStructureOverlap = true
 
+        # 未确认的起点按优先级、水平占地和高度比较，关闭后保留先到的结构
+        preferLargerStructures = true
+        # 示例 ["minecraft:village_plains=10"]，数值越高越优先，默认 0
+        structurePriorities = []
+
         # 每个结构最多记录多少个取消位置（用于 locate 命令跳过）
         # Maximum number of cancelled positions recorded for each structure (used by locate handling)
         maxCancelledRecords = 1000
@@ -43,6 +48,35 @@ public final class Config {
         # Logs the structure ID and position when generation is cancelled
         logCancelledStructures = true
         """;
+
+    public static volatile boolean preferLargerStructures = true;
+    private static volatile java.util.Map<String, Integer> structurePriorities = java.util.Map.of();
+
+    public static int priorityOf(String id) {
+        return structurePriorities.getOrDefault(id, 0);
+    }
+
+    private static boolean validPriority(Object input) {
+        if (!(input instanceof String value)) return false;
+        int split = value.lastIndexOf('=');
+        if (split < 1 || !value.substring(0, split).trim().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) return false;
+        try {
+            Integer.parseInt(value.substring(split + 1).trim());
+            return true;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static void loadPriorities(List<? extends String> values) {
+        var result = new java.util.LinkedHashMap<String, Integer>();
+        for (String value : values) {
+            if (!validPriority(value)) continue;
+            int split = value.lastIndexOf('=');
+            result.put(value.substring(0, split).trim(), Integer.parseInt(value.substring(split + 1).trim()));
+        }
+        structurePriorities = java.util.Collections.unmodifiableMap(result);
+    }
 
     public static boolean preventStructureOverlap;
     public static int maxCancelledRecords;
@@ -63,6 +97,18 @@ public final class Config {
 
             Map<String, String> values = readValues(configPath);
             preventStructureOverlap = readBoolean(values, "preventStructureOverlap", true);
+            preferLargerStructures = readBoolean(values, "preferLargerStructures", true);
+            loadPriorities(readList(values, "structurePriorities", Config::validPriority));
+            StringBuilder additions = new StringBuilder();
+            if (!values.containsKey("preferLargerStructures")) additions.append("\npreferLargerStructures = true\n");
+            if (!values.containsKey("structurePriorities")) additions.append("\nstructurePriorities = []\n");
+            if (!additions.isEmpty()) {
+                try {
+                    Files.writeString(configPath, additions, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+                } catch (IOException error) {
+                    LOGGER.warn("Could not update structure priority defaults", error);
+                }
+            }
             maxCancelledRecords = readInteger(values, "maxCancelledRecords", 1000, 100, 10000);
             structureWhitelist = readList(values, "structureWhitelist", Config::isValidStructureId);
             namespaceWhitelist = readList(values, "namespaceWhitelist", Config::isValidNamespace);
@@ -153,6 +199,7 @@ public final class Config {
             consumed = matcher.end();
         }
 
+        if (content.isBlank()) return List.of();
         if (entries.isEmpty() || !content.substring(consumed).matches("\\s*")) {
             LOGGER.warn("Invalid list value for config key {}: {}", key, value);
             return List.of();
@@ -170,6 +217,8 @@ public final class Config {
 
     private static void useDefaults() {
         preventStructureOverlap = true;
+        preferLargerStructures = true;
+        loadPriorities(List.of());
         maxCancelledRecords = 1000;
         structureWhitelist = List.of("minecraft:stronghold");
         namespaceWhitelist = List.of("cataclysm", "bosses_of_mass_destruction");
