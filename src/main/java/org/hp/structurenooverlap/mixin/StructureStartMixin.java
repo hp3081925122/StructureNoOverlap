@@ -1,5 +1,8 @@
 package org.hp.structurenooverlap.mixin;
 
+import org.hp.structurenooverlap.world.PendingStart;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
@@ -18,7 +21,32 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(StructureStart.class)
-public class StructureStartMixin {
+public class StructureStartMixin implements PendingStart.Access {
+    @Unique private volatile PendingStart structurenooverlap$pending;
+
+    @Override
+    public PendingStart structurenooverlap$ticket() {
+        return structurenooverlap$pending;
+    }
+
+    @Override
+    public void structurenooverlap$attach(PendingStart ticket) {
+        structurenooverlap$pending = ticket;
+    }
+
+    // 被替换的起点向原版报告无效，避免写入区块、加入引用或被地图搜索命中。
+    @Inject(method = "isValid", at = @At("HEAD"), cancellable = true)
+    private void structurenooverlap$valid(CallbackInfoReturnable<Boolean> ci) {
+        var ticket = structurenooverlap$pending;
+        if (ticket != null && !ticket.valid()) ci.setReturnValue(false);
+    }
+
+    @Inject(method = "createTag", at = @At("HEAD"))
+    private void structurenooverlap$serialize(CallbackInfoReturnable<?> ci) {
+        var ticket = structurenooverlap$pending;
+        if (ticket != null) ticket.commit();
+    }
+
 
     @Unique
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -45,6 +73,11 @@ public class StructureStartMixin {
         net.minecraft.world.level.ChunkPos chunkPos,
         CallbackInfo ci
     ) {
+        var ticket = structurenooverlap$pending;
+        if (ticket != null && !ticket.commit()) {
+            ci.cancel();
+            return;
+        }
         if (structurenooverlap$checked) {
             return;
         }

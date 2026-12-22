@@ -16,6 +16,14 @@ public class Config {
         .comment("是否启用结构重叠检测，防止结构生成时相互重叠")
         .define("preventStructureOverlap", true);
 
+    private static final ForgeConfigSpec.BooleanValue PREFER_LARGER = BUILDER
+        .comment("优先保留占地面积大的待生成结构，关闭后先到先保留。\nPrefer larger pending structures. Disable to keep the first valid start.")
+        .define("preferLargerStructures", true);
+
+    private static final ForgeConfigSpec.ConfigValue<List<? extends String>> STRUCTURE_PRIORITIES = BUILDER
+        .comment("优先级高于面积，数值越高越优先，默认 0。例如 minecraft:village_plains=10。\nHigher priorities override size. Default 0. Example minecraft:village_plains=10.")
+        .defineListAllowEmpty(List.of("structurePriorities"), () -> List.<String>of(), Config::validPriority);
+
     private static final ForgeConfigSpec.IntValue MAX_CANCELLED_RECORDS = BUILDER
         .comment("每个结构最多记录多少个取消位置（用于 locate 命令跳过）")
         .defineInRange("maxCancelledRecords", 1000, 100, 10000);
@@ -35,6 +43,35 @@ public class Config {
         .define("logCancelledStructures", true);
 
     static final ForgeConfigSpec SPEC = BUILDER.build();
+
+    public static volatile boolean preferLargerStructures = true;
+    private static volatile java.util.Map<String, Integer> structurePriorities = java.util.Map.of();
+
+    public static int priorityOf(String id) {
+        return structurePriorities.getOrDefault(id, 0);
+    }
+
+    private static boolean validPriority(Object input) {
+        if (!(input instanceof String value)) return false;
+        int split = value.lastIndexOf('=');
+        if (split < 1 || !value.substring(0, split).trim().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) return false;
+        try {
+            Integer.parseInt(value.substring(split + 1).trim());
+            return true;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static void loadPriorities(List<? extends String> values) {
+        var result = new java.util.LinkedHashMap<String, Integer>();
+        for (String value : values) {
+            if (!validPriority(value)) continue;
+            int split = value.lastIndexOf('=');
+            result.put(value.substring(0, split).trim(), Integer.parseInt(value.substring(split + 1).trim()));
+        }
+        structurePriorities = java.util.Collections.unmodifiableMap(result);
+    }
 
     public static boolean preventStructureOverlap;
     public static int maxCancelledRecords;
@@ -74,6 +111,8 @@ public class Config {
     @SubscribeEvent
     static void onLoad(final ModConfigEvent event) {
         preventStructureOverlap = PREVENT_STRUCTURE_OVERLAP.get();
+        loadPriorities(STRUCTURE_PRIORITIES.get());
+        preferLargerStructures = PREFER_LARGER.get();
         maxCancelledRecords = MAX_CANCELLED_RECORDS.get();
         structureWhitelist = List.copyOf(STRUCTURE_WHITELIST.get());
         namespaceWhitelist = List.copyOf(NAMESPACE_WHITELIST.get());
