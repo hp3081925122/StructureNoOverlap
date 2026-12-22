@@ -13,7 +13,6 @@ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
-import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.HashMap;
@@ -22,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public class LocatedStructuresData extends SavedData {
+public class LocatedStructuresData extends RevisionData {
 
     private static final Codec<Set<Long>> LONG_SET_CODEC = Codec.LONG.listOf().xmap(
         values -> values.stream().collect(Collectors.toCollection(LinkedHashSet::new)),
@@ -36,7 +35,7 @@ public class LocatedStructuresData extends SavedData {
         Identifier.fromNamespaceAndPath("structurenooverlap", "located_structures"),
         LocatedStructuresData::new,
         RecordCodecBuilder.create(instance -> instance.group(
-            LOCATED_POSITIONS_CODEC.fieldOf("located").forGetter(data -> data.locatedPositions)
+            LOCATED_POSITIONS_CODEC.fieldOf("located").forGetter(LocatedStructuresData::snapshot)
         ).apply(instance, LocatedStructuresData::new))
     );
 
@@ -52,7 +51,7 @@ public class LocatedStructuresData extends SavedData {
     }
 
     // 记录 locate 返回的实际结构位置，位置以结构的 locate 坐标保存而不是简单的区块坐标。
-    public void recordLocated(Identifier structureId, BlockPos locatePos) {
+    public synchronized void recordLocated(Identifier structureId, BlockPos locatePos) {
         Set<Long> positions = locatedPositions.computeIfAbsent(structureId, key -> new LinkedHashSet<>());
         if (positions.add(locatePos.asLong())) {
             setDirty();
@@ -60,7 +59,12 @@ public class LocatedStructuresData extends SavedData {
     }
 
     // 根据结构的实际生成区块和所有结构放置规则，判断它是否就是 locate 返回的目标。
-    public boolean isLocatedTarget(Identifier structureId, StructureStart start, ServerLevel level) {
+    public synchronized boolean hasTargets(Identifier id) {
+        var positions = locatedPositions.get(id);
+        return positions != null && !positions.isEmpty();
+    }
+
+    public synchronized boolean isLocatedTarget(Identifier structureId, StructureStart start, ServerLevel level) {
         Set<Long> positions = locatedPositions.get(structureId);
         if (positions == null || positions.isEmpty()) {
             return false;
@@ -86,5 +90,11 @@ public class LocatedStructuresData extends SavedData {
     // 获取当前维度的定位目标数据，使目标在区块卸载后仍然有效。
     public static LocatedStructuresData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(TYPE);
+    }
+    private synchronized Map<Identifier, Set<Long>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<Long>> copy = new HashMap<>();
+        locatedPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }

@@ -2,13 +2,17 @@
   "required": true,
   "minVersion": "0.8",
   "package": "org.hp.structurenooverlap.mixin",
+  "plugin": "org.hp.structurenooverlap.mixin.StructureNoOverlapMixinPlugin",
   "compatibilityLevel": "JAVA_25",
   "refmap": "structurenooverlap.refmap.json",
   "mixins": [
+    "ServerLevelMixin",
+    "StructurePresenceMixin",
     "ChunkGeneratorMixin",
     "StructureStartMixin",
     "LocateCommandMixin",
-    "StructureManagerAccessor"
+    "StructureManagerAccessor",
+    "ExplorerCompassSearchWorkerMixin"
   ],
   "client": [
   ],

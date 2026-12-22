@@ -6,7 +6,6 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import org.slf4j.Logger;
 
@@ -17,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public class CancelledStructuresData extends SavedData {
+public class CancelledStructuresData extends RevisionData {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -37,7 +36,7 @@ public class CancelledStructuresData extends SavedData {
         Identifier.fromNamespaceAndPath("structurenooverlap", "cancelled_structures"),
         CancelledStructuresData::new,
         RecordCodecBuilder.create(instance -> instance.group(
-            CANCELLED_POSITIONS_CODEC.fieldOf("cancelled").forGetter(data -> data.cancelledPositions)
+            CANCELLED_POSITIONS_CODEC.fieldOf("cancelled").forGetter(CancelledStructuresData::snapshot)
         ).apply(instance, CancelledStructuresData::new))
     );
 
@@ -62,7 +61,7 @@ public class CancelledStructuresData extends SavedData {
         }
 
         int maxEntries = org.hp.structurenooverlap.Config.maxCancelledRecords;
-        if (positions.size() > maxEntries) {
+        while (positions.size() > Math.max(1, maxEntries)) {
             Iterator<ChunkPos> iter = positions.iterator();
             if (iter.hasNext()) {
                 iter.next();
@@ -75,17 +74,21 @@ public class CancelledStructuresData extends SavedData {
         LOGGER.debug("Recorded cancelled structure {} at {}", structureId, pos);
     }
 
-    public boolean isCancelled(Identifier structureId, ChunkPos pos) {
+    public synchronized boolean hasRecords() {
+        return !cancelledPositions.isEmpty();
+    }
+
+    public synchronized boolean isCancelled(Identifier structureId, ChunkPos pos) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null && positions.contains(pos);
     }
 
-    public int getCancelledCount(Identifier structureId) {
+    public synchronized int getCancelledCount(Identifier structureId) {
         Set<ChunkPos> positions = cancelledPositions.get(structureId);
         return positions != null ? positions.size() : 0;
     }
 
-    public void cleanup(ServerLevel level) {
+    public synchronized void cleanup(ServerLevel level) {
         double maxDistance = 10000.0;
 
         for (Set<ChunkPos> positions : cancelledPositions.values()) {
@@ -99,5 +102,11 @@ public class CancelledStructuresData extends SavedData {
 
     public static CancelledStructuresData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(TYPE);
+    }
+    private synchronized Map<Identifier, Set<ChunkPos>> snapshot() {
+        snapshotTaken();
+        Map<Identifier, Set<ChunkPos>> copy = new HashMap<>();
+        cancelledPositions.forEach((id, positions) -> copy.put(id, new LinkedHashSet<>(positions)));
+        return copy;
     }
 }

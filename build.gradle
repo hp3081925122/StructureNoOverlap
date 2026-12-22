@@ -50,10 +50,22 @@ repositories {
         name = 'NeoForge'
         url = 'https://maven.neoforged.net/releases'
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'CurseMaven'
+                url = 'https://cursemaven.com'
+            }
+        }
+        filter {
+            includeGroup 'curse.maven'
+        }
+    }
 }
 
 dependencies {
     implementation "net.neoforged:neoforge:${neoforge_version}"
+    implementation "curse.maven:explorers-compass-491794:7808575"
 }
 
 def replaceProperties = [
