@@ -10,7 +10,7 @@ public final class Structurenooverlap {
     public static final String MODID = "structurenooverlap";
 
     public Structurenooverlap(IEventBus modEventBus, ModContainer modContainer) {
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC, MODID + "-common.toml");
         modEventBus.addListener(Config::onLoad);
     }
 }

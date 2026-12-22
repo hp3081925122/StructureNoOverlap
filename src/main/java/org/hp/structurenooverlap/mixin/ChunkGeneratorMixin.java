@@ -6,7 +6,6 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.At;
 
-import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -39,33 +38,32 @@ public class ChunkGeneratorMixin implements StructureOverlapChecker {
         method = "tryGenerateStructure",
         at = @org.spongepowered.asm.mixin.injection.At(
             value = "INVOKE",
-            target = "Lnet/minecraft/world/level/StructureManager;setStartForStructure(Lnet/minecraft/core/SectionPos;Lnet/minecraft/world/level/levelgen/structure/Structure;Lnet/minecraft/world/level/levelgen/structure/StructureStart;Lnet/minecraft/world/level/chunk/StructureAccess;)V"
+            target = "Lnet/minecraft/world/level/StructureManager;setStartForStructure(Lnet/minecraft/world/level/levelgen/structure/Structure;Lnet/minecraft/world/level/levelgen/structure/StructureStart;Lnet/minecraft/world/level/chunk/StructureAccess;)V"
         )
     )
     private void structurenooverlap$checkBeforeStart(
         StructureManager structureManager,
-        SectionPos sectionPos,
         Structure structure,
         StructureStart start,
         StructureAccess structureAccess
     ) {
         LevelAccessor levelAccessor = ((StructureManagerAccessor) (Object) structureManager).structurenooverlap$getLevel();
         if (!(levelAccessor instanceof ServerLevelAccessor serverLevelAccessor)) {
-            structureManager.setStartForStructure(sectionPos, structure, start, structureAccess);
+            structureManager.setStartForStructure(structure, start, structureAccess);
             return;
         }
 
         ServerLevel serverLevel = serverLevelAccessor.getLevel();
         Identifier structureId = serverLevel.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(structure);
         if (structureId == null) {
-            structureManager.setStartForStructure(sectionPos, structure, start, structureAccess);
+            structureManager.setStartForStructure(structure, start, structureAccess);
             return;
         }
         if (!structurenooverlap$evaluate(start, structureId, serverLevel, true)) {
             return;
         }
 
-        structureManager.setStartForStructure(sectionPos, structure, start, structureAccess);
+        structureManager.setStartForStructure(structure, start, structureAccess);
     }
 
     @Override
