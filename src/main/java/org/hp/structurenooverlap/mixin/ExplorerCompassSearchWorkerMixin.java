@@ -29,26 +29,10 @@ public abstract class ExplorerCompassSearchWorkerMixin {
     @Shadow(remap = false)
     protected List<Structure> structureSet;
 
+    // Enhance 1.x 在 getStructureGeneratingAt/confirmStructureAt 中加载区块；
+    // Enhance 2.x 把加载移到私有方法 readStructureAt。缺失的目标不应让对方的搜索类加载失败。
     @Redirect(
-        method = "getStructureGeneratingAt",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerLevel;getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;)Lnet/minecraft/world/level/chunk/ChunkAccess;",
-            remap = true
-        ),
-        remap = false
-    )
-    private ChunkAccess structurenooverlap$loadSearchChunk(
-        ServerLevel level,
-        int chunkX,
-        int chunkZ,
-        ChunkStatus status
-    ) {
-        return structurenooverlap$loadChunkWithSearchContext(level, chunkX, chunkZ, status);
-    }
-
-    @Redirect(
-        method = "confirmStructureAt",
+        method = {"getStructureGeneratingAt", "confirmStructureAt", "readStructureAt"},
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerLevel;getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;)Lnet/minecraft/world/level/chunk/ChunkAccess;",
@@ -57,7 +41,7 @@ public abstract class ExplorerCompassSearchWorkerMixin {
         remap = false,
         require = 0
     )
-    private ChunkAccess structurenooverlap$loadConfirmedChunk(
+    private ChunkAccess structurenooverlap$loadSearchChunk(
         ServerLevel level,
         int chunkX,
         int chunkZ,

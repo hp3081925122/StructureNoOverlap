@@ -6,6 +6,8 @@
   "compatibilityLevel": "JAVA_8",
   "refmap": "structurenooverlap.refmap.json",
   "mixins": [
+    "ServerLevelMixin",
+    "StructurePresenceMixin",
     "ChunkGeneratorMixin",
     "StructureStartMixin",
     "LocateCommandMixin",
