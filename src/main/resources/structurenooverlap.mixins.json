@@ -4,7 +4,6 @@
   "package": "org.hp.structurenooverlap.mixin",
   "plugin": "org.hp.structurenooverlap.mixin.StructureNoOverlapMixinPlugin",
   "compatibilityLevel": "JAVA_25",
-  "refmap": "structurenooverlap.refmap.json",
   "mixins": [
     "ServerLevelMixin",
     "StructurePresenceMixin",
